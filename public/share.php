@@ -49,7 +49,7 @@ render_header('Share · ' . $doc['title'], $staff);
 <a href="/admin.php" class="back-link">← back to admin</a>
 
 <h1 class="page-title">Share "<?= h($doc['title']) ?>"</h1>
-<p class="page-subtitle">Document ID: <code><?= h($doc['readable_id']) ?></code> · Generate a one-time link for a recipient.</p>
+<p class="page-subtitle">Document ID: <code><?= h($doc['readable_id']) ?></code><br>Generate a one-time link for a recipient.</p>
 
 <?php if ($error): ?>
     <div class="banner banner-error"><?= h($error) ?></div>
