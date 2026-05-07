@@ -61,12 +61,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$docs = db()->query('
-    SELECT d.*, s.name AS creator_name
-    FROM documents d
-    JOIN staff s ON s.id = d.created_by
-    ORDER BY d.created_at DESC
-')->fetchAll();
+$search = trim($_GET['q'] ?? '');
+
+if ($search !== '') {
+    $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+    $stmt = db()->prepare('
+        SELECT d.*, s.name AS creator_name
+        FROM documents d
+        JOIN staff s ON s.id = d.created_by
+        WHERE d.title LIKE ? ESCAPE \'\\\'
+        ORDER BY d.created_at DESC
+    ');
+    $stmt->execute(['%' . $escaped . '%']);
+    $docs = $stmt->fetchAll();
+} else {
+    $docs = db()->query('
+        SELECT d.*, s.name AS creator_name
+        FROM documents d
+        JOIN staff s ON s.id = d.created_by
+        ORDER BY d.created_at DESC
+    ')->fetchAll();
+}
 
 render_header('Admin', $staff);
 ?>
@@ -116,7 +131,18 @@ render_header('Admin', $staff);
 
 <section class="card">
     <h2 class="card-title">Documents</h2>
-    <?php if (empty($docs)): ?>
+    <form method="get" action="admin.php" style="margin-bottom: 1rem;">
+        <div class="form-field" style="margin-bottom: 0; display: flex; gap: 0.5rem; align-items: end;">
+            <input type="text" name="q" value="<?= h($search) ?>" placeholder="Search by title…">
+            <button type="submit" class="btn">Search</button>
+            <?php if ($search !== ''): ?>
+                <a href="admin.php" class="btn-link">Clear</a>
+            <?php endif; ?>
+        </div>
+    </form>
+    <?php if (empty($docs) && $search !== ''): ?>
+        <p class="empty">No documents matching "<?= h($search) ?>". <a href="admin.php" class="btn-link">Clear search</a></p>
+    <?php elseif (empty($docs)): ?>
         <p class="empty">No documents yet.</p>
     <?php else: ?>
         <table class="data">

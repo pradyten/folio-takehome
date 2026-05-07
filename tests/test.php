@@ -96,5 +96,71 @@ test('scheduling stores correct UTC value', function () {
     assert_true($row['publish_at'] === $utcStr, 'stored UTC does not match: ' . var_export($row['publish_at'], true));
 });
 
+// --- Search by title tests ---
+
+test('search finds matching document by title substring', function () {
+    $search = 'Welcome';
+    $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+    $stmt = db()->prepare('
+        SELECT d.*, s.name AS creator_name
+        FROM documents d
+        JOIN staff s ON s.id = d.created_by
+        WHERE d.title LIKE ? ESCAPE \'\\\'
+        ORDER BY d.created_at DESC
+    ');
+    $stmt->execute(['%' . $escaped . '%']);
+    $docs = $stmt->fetchAll();
+    assert_true(count($docs) >= 1, 'expected at least one result for "Welcome"');
+    assert_true($docs[0]['title'] === 'Welcome Packet', 'expected Welcome Packet, got: ' . $docs[0]['title']);
+});
+
+test('search excludes non-matching documents', function () {
+    $search = 'xyznonexistent';
+    $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+    $stmt = db()->prepare('
+        SELECT d.*, s.name AS creator_name
+        FROM documents d
+        JOIN staff s ON s.id = d.created_by
+        WHERE d.title LIKE ? ESCAPE \'\\\'
+        ORDER BY d.created_at DESC
+    ');
+    $stmt->execute(['%' . $escaped . '%']);
+    $docs = $stmt->fetchAll();
+    assert_true(count($docs) === 0, 'expected no results for nonsense query');
+});
+
+test('empty search returns all documents', function () {
+    $allDocs = db()->query('SELECT COUNT(*) AS cnt FROM documents')->fetch();
+    $totalCount = (int) $allDocs['cnt'];
+    assert_true($totalCount > 0, 'expected at least one document in DB');
+    // Empty search means no WHERE clause — should return same count
+    $stmt = db()->query('
+        SELECT d.*, s.name AS creator_name
+        FROM documents d
+        JOIN staff s ON s.id = d.created_by
+        ORDER BY d.created_at DESC
+    ');
+    $docs = $stmt->fetchAll();
+    assert_true(count($docs) === $totalCount, 'empty search should return all docs');
+});
+
+test('search escapes wildcard characters', function () {
+    // Insert a doc with a literal % in the title
+    $stmt = db()->prepare('INSERT INTO documents (title, body, created_by) VALUES (?, ?, 1)');
+    $stmt->execute(['100% Complete', 'body']);
+
+    $search = '100%';
+    $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+    $stmt = db()->prepare('
+        SELECT d.title
+        FROM documents d
+        WHERE d.title LIKE ? ESCAPE \'\\\'
+    ');
+    $stmt->execute(['%' . $escaped . '%']);
+    $docs = $stmt->fetchAll();
+    assert_true(count($docs) === 1, 'expected exactly 1 result for "100%", got ' . count($docs));
+    assert_true($docs[0]['title'] === '100% Complete', 'wrong title: ' . $docs[0]['title']);
+});
+
 echo "\n{$pass} passed, {$fail} failed.\n";
 exit($fail > 0 ? 1 : 0);
