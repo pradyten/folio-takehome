@@ -27,6 +27,28 @@ if (!$doc) {
     exit;
 }
 
+$isPublished = true;
+if ($doc['publish_at'] !== null) {
+    $pubUtc = new DateTime($doc['publish_at'], new DateTimeZone('UTC'));
+    $nowUtc = new DateTime('now', new DateTimeZone('UTC'));
+    if ($pubUtc > $nowUtc) {
+        $isPublished = false;
+    }
+}
+
+if (!$isPublished) {
+    render_header($doc['title']);
+    $pubUtc->setTimezone(new DateTimeZone('America/Chicago'));
+    ?>
+    <div class="centered-message">
+        <h1><?= h($doc['title']) ?></h1>
+        <p>This document is not yet available. It will be published on <?= h($pubUtc->format('M j, Y g:i A')) ?> (Chicago time).</p>
+    </div>
+    <?php
+    render_footer();
+    exit;
+}
+
 render_header($doc['title']);
 ?>
 

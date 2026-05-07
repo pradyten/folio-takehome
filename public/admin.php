@@ -9,21 +9,51 @@ $error = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $title = trim($_POST['title'] ?? '');
     $body = trim($_POST['body'] ?? '');
+    $publishMode = $_POST['publish_mode'] ?? 'now';
+    $publishAtInput = trim($_POST['publish_at'] ?? '');
 
     if ($title === '' || $body === '') {
         $error = 'Title and body are required.';
     } else {
-        $stmt = db()->prepare('
-            INSERT INTO documents (title, body, created_by)
-            VALUES (?, ?, ?)
-        ');
-        $stmt->execute([$title, $body, $staff['id']]);
-        $docId = (int) db()->lastInsertId();
+        $publishAt = null;
+        if ($publishMode === 'schedule') {
+            if ($publishAtInput === '') {
+                $error = 'Scheduled time is required when scheduling.';
+            } else {
+                $chicago = new DateTimeZone('America/Chicago');
+                $utcTz = new DateTimeZone('UTC');
+                $dt = DateTime::createFromFormat('Y-m-d\TH:i', $publishAtInput, $chicago);
+                if (!$dt) {
+                    $error = 'Invalid date/time format.';
+                } else {
+                    $dt->setTimezone($utcTz);
+                    $now = new DateTime('now', $utcTz);
+                    if ($dt <= $now) {
+                        $error = 'Scheduled time must be in the future.';
+                    } else {
+                        $publishAt = $dt->format('Y-m-d H:i:s');
+                    }
+                }
+            }
+        }
 
-        audit_log('create', 'document', $docId, ['title' => $title]);
+        if (!$error) {
+            $stmt = db()->prepare('
+                INSERT INTO documents (title, body, created_by, publish_at)
+                VALUES (?, ?, ?, ?)
+            ');
+            $stmt->execute([$title, $body, $staff['id'], $publishAt]);
+            $docId = (int) db()->lastInsertId();
 
-        header('Location: /admin.php?created=' . $docId);
-        exit;
+            $auditDetails = ['title' => $title];
+            if ($publishAt) {
+                $auditDetails['publish_at'] = $publishAt;
+            }
+            audit_log('create', 'document', $docId, $auditDetails);
+
+            header('Location: /admin.php?created=' . $docId);
+            exit;
+        }
     }
 }
 
@@ -59,6 +89,23 @@ render_header('Admin', $staff);
             <label for="body">Body</label>
             <textarea id="body" name="body" required></textarea>
         </div>
+        <div class="form-field">
+            <label>Publishing</label>
+            <label><input type="radio" name="publish_mode" value="now" checked> Publish now</label>
+            <label><input type="radio" name="publish_mode" value="schedule"> Schedule for later</label>
+        </div>
+        <div class="form-field" id="publish-at-field" style="display:none">
+            <label for="publish_at">Publish date/time (Chicago)</label>
+            <input type="datetime-local" id="publish_at" name="publish_at">
+        </div>
+        <script>
+        document.querySelectorAll('[name="publish_mode"]').forEach(function(r) {
+            r.addEventListener('change', function() {
+                document.getElementById('publish-at-field').style.display =
+                    this.value === 'schedule' ? '' : 'none';
+            });
+        });
+        </script>
         <button type="submit" class="btn">Create document</button>
     </form>
 </section>
@@ -75,6 +122,7 @@ render_header('Admin', $staff);
                     <th>Title</th>
                     <th>Creator</th>
                     <th>Created</th>
+                    <th>Status</th>
                     <th></th>
                 </tr>
             </thead>
@@ -85,6 +133,20 @@ render_header('Admin', $staff);
                         <td><?= h($d['title']) ?></td>
                         <td><?= h($d['creator_name']) ?></td>
                         <td><?= h($d['created_at']) ?></td>
+                        <td><?php
+                            if ($d['publish_at'] === null) {
+                                echo 'Published';
+                            } else {
+                                $pubUtc = new DateTime($d['publish_at'], new DateTimeZone('UTC'));
+                                $nowUtc = new DateTime('now', new DateTimeZone('UTC'));
+                                if ($pubUtc <= $nowUtc) {
+                                    echo 'Published';
+                                } else {
+                                    $pubUtc->setTimezone(new DateTimeZone('America/Chicago'));
+                                    echo 'Scheduled – ' . h($pubUtc->format('M j, Y g:i A'));
+                                }
+                            }
+                        ?></td>
                         <td><a href="/share.php?doc=<?= (int) $d['id'] ?>" class="btn-link">Create share →</a></td>
                     </tr>
                 <?php endforeach ?>
