@@ -5,6 +5,10 @@ require __DIR__ . '/../lib/layout.php';
 
 $staff = current_staff();
 $error = null;
+$title = '';
+$body = '';
+$publishMode = 'now';
+$publishAtInput = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $title = trim($_POST['title'] ?? '');
@@ -83,20 +87,20 @@ render_header('Admin', $staff);
     <form method="post">
         <div class="form-field">
             <label for="title">Title</label>
-            <input type="text" id="title" name="title" required>
+            <input type="text" id="title" name="title" value="<?= h($title) ?>" required>
         </div>
         <div class="form-field">
             <label for="body">Body</label>
-            <textarea id="body" name="body" required></textarea>
+            <textarea id="body" name="body" required><?= h($body) ?></textarea>
         </div>
         <div class="form-field">
             <label>Publishing</label>
-            <label><input type="radio" name="publish_mode" value="now" checked> Publish now</label>
-            <label><input type="radio" name="publish_mode" value="schedule"> Schedule for later</label>
+            <label><input type="radio" name="publish_mode" value="now" <?= $publishMode === 'now' ? 'checked' : '' ?>> Publish now</label>
+            <label><input type="radio" name="publish_mode" value="schedule" <?= $publishMode === 'schedule' ? 'checked' : '' ?>> Schedule for later</label>
         </div>
-        <div class="form-field" id="publish-at-field" style="display:none">
+        <div class="form-field" id="publish-at-field" style="<?= $publishMode === 'schedule' ? '' : 'display:none' ?>">
             <label for="publish_at">Publish date/time (Chicago)</label>
-            <input type="datetime-local" id="publish_at" name="publish_at">
+            <input type="datetime-local" id="publish_at" name="publish_at" value="<?= h($publishAtInput) ?>">
         </div>
         <script>
         document.querySelectorAll('[name="publish_mode"]').forEach(function(r) {
