@@ -46,3 +46,40 @@ function random_token(int $bytes = 16): string {
 function h(string $s): string {
     return htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
 }
+
+function generate_readable_id(string $title): string {
+    $charset = 'abcdefghjkmnpqrstuvwxyz23456789';
+
+    // Slugify: lowercase, strip non-alphanumeric, collapse whitespace
+    $slug = strtolower($title);
+    $slug = preg_replace('/[^a-z0-9\s]/', '', $slug);
+    $slug = trim(preg_replace('/\s+/', ' ', $slug));
+
+    // Take up to 3 words
+    if ($slug !== '') {
+        $words = explode(' ', $slug);
+        $slug = implode('-', array_slice($words, 0, 3));
+    } else {
+        $slug = 'doc';
+    }
+
+    // Try suffix lengths 2, then 3 on collision
+    for ($len = 2; $len <= 3; $len++) {
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $suffix = '';
+            for ($i = 0; $i < $len; $i++) {
+                $suffix .= $charset[random_int(0, strlen($charset) - 1)];
+            }
+            $candidate = $slug . '-' . $suffix;
+
+            $stmt = db()->prepare('SELECT COUNT(*) FROM documents WHERE readable_id = ?');
+            $stmt->execute([$candidate]);
+            if ((int) $stmt->fetchColumn() === 0) {
+                return $candidate;
+            }
+        }
+    }
+
+    // Extremely unlikely fallback: use random token
+    return $slug . '-' . substr(random_token(4), 0, 6);
+}

@@ -42,14 +42,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (!$error) {
+            $readableId = generate_readable_id($title);
             $stmt = db()->prepare('
-                INSERT INTO documents (title, body, created_by, publish_at)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO documents (title, body, created_by, publish_at, readable_id)
+                VALUES (?, ?, ?, ?, ?)
             ');
-            $stmt->execute([$title, $body, $staff['id'], $publishAt]);
+            $stmt->execute([$title, $body, $staff['id'], $publishAt, $readableId]);
             $docId = (int) db()->lastInsertId();
 
-            $auditDetails = ['title' => $title];
+            $auditDetails = ['title' => $title, 'readable_id' => $readableId];
             if ($publishAt) {
                 $auditDetails['publish_at'] = $publishAt;
             }
@@ -90,7 +91,13 @@ render_header('Admin', $staff);
 <p class="page-subtitle">Create documents and generate share links for recipients.</p>
 
 <?php if (!empty($_GET['created'])): ?>
-    <div class="banner banner-success">Document #<?= (int) $_GET['created'] ?> created.</div>
+    <?php
+        $createdId = (int) $_GET['created'];
+        $cStmt = db()->prepare('SELECT readable_id FROM documents WHERE id = ?');
+        $cStmt->execute([$createdId]);
+        $cDoc = $cStmt->fetch();
+    ?>
+    <div class="banner banner-success">Document <code><?= h($cDoc ? $cDoc['readable_id'] : '#' . $createdId) ?></code> created.</div>
 <?php endif ?>
 
 <?php if ($error): ?>
@@ -160,7 +167,7 @@ render_header('Admin', $staff);
                 <?php foreach ($docs as $d): ?>
                     <tr>
                         <td class="id">#<?= (int) $d['id'] ?></td>
-                        <td><?= h($d['title']) ?></td>
+                        <td><?= h($d['title']) ?><br><span class="readable-id"><?= h($d['readable_id']) ?></span></td>
                         <td><?= h($d['creator_name']) ?></td>
                         <td><?= h($d['created_at']) ?></td>
                         <td><?php

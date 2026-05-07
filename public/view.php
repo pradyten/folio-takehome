@@ -57,4 +57,6 @@ render_header($doc['title']);
 
 <pre class="doc-body"><?= h($doc['body']) ?></pre>
 
+<p class="doc-ref">Document ID: <code><?= h($doc['readable_id']) ?></code></p>
+
 <?php render_footer(); ?>

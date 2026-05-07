@@ -54,8 +54,9 @@ test('document with NULL publish_at is visible', function () {
 
 test('document with future publish_at is not yet published', function () {
     $future = (new DateTime('+1 hour', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
-    $stmt = db()->prepare('INSERT INTO documents (title, body, created_by, publish_at) VALUES (?, ?, 1, ?)');
-    $stmt->execute(['Future Doc', 'body', $future]);
+    $rid = generate_readable_id('Future Doc');
+    $stmt = db()->prepare('INSERT INTO documents (title, body, created_by, publish_at, readable_id) VALUES (?, ?, 1, ?, ?)');
+    $stmt->execute(['Future Doc', 'body', $future, $rid]);
     $docId = (int) db()->lastInsertId();
 
     $token = random_token();
@@ -69,8 +70,9 @@ test('document with future publish_at is not yet published', function () {
 
 test('document with past publish_at is published', function () {
     $past = (new DateTime('-1 hour', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
-    $stmt = db()->prepare('INSERT INTO documents (title, body, created_by, publish_at) VALUES (?, ?, 1, ?)');
-    $stmt->execute(['Past Doc', 'body', $past]);
+    $rid = generate_readable_id('Past Doc');
+    $stmt = db()->prepare('INSERT INTO documents (title, body, created_by, publish_at, readable_id) VALUES (?, ?, 1, ?, ?)');
+    $stmt->execute(['Past Doc', 'body', $past, $rid]);
     $docId = (int) db()->lastInsertId();
 
     $pubUtc = new DateTime($past, new DateTimeZone('UTC'));
@@ -86,8 +88,9 @@ test('scheduling stores correct UTC value', function () {
     $dt->setTimezone($utcTz);
     $utcStr = $dt->format('Y-m-d H:i:s');
 
-    $stmt = db()->prepare('INSERT INTO documents (title, body, created_by, publish_at) VALUES (?, ?, 1, ?)');
-    $stmt->execute(['TZ Test', 'body', $utcStr]);
+    $rid = generate_readable_id('TZ Test');
+    $stmt = db()->prepare('INSERT INTO documents (title, body, created_by, publish_at, readable_id) VALUES (?, ?, 1, ?, ?)');
+    $stmt->execute(['TZ Test', 'body', $utcStr, $rid]);
     $docId = (int) db()->lastInsertId();
 
     $stmt = db()->prepare('SELECT publish_at FROM documents WHERE id = ?');
@@ -146,8 +149,9 @@ test('empty search returns all documents', function () {
 
 test('search escapes wildcard characters', function () {
     // Insert a doc with a literal % in the title
-    $stmt = db()->prepare('INSERT INTO documents (title, body, created_by) VALUES (?, ?, 1)');
-    $stmt->execute(['100% Complete', 'body']);
+    $rid = generate_readable_id('100% Complete');
+    $stmt = db()->prepare('INSERT INTO documents (title, body, created_by, readable_id) VALUES (?, ?, 1, ?)');
+    $stmt->execute(['100% Complete', 'body', $rid]);
 
     $search = '100%';
     $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
@@ -160,6 +164,59 @@ test('search escapes wildcard characters', function () {
     $docs = $stmt->fetchAll();
     assert_true(count($docs) === 1, 'expected exactly 1 result for "100%", got ' . count($docs));
     assert_true($docs[0]['title'] === '100% Complete', 'wrong title: ' . $docs[0]['title']);
+});
+
+// --- Readable ID tests ---
+
+test('seeded document has a readable_id', function () {
+    $stmt = db()->prepare('SELECT readable_id FROM documents WHERE title = ?');
+    $stmt->execute(['Welcome Packet']);
+    $row = $stmt->fetch();
+    assert_true($row !== false, 'expected seeded document');
+    assert_true($row['readable_id'] !== '', 'expected non-empty readable_id');
+    assert_true(str_starts_with($row['readable_id'], 'welcome-packet-'), 'readable_id should start with title slug: ' . $row['readable_id']);
+});
+
+test('generate_readable_id produces slug from title with suffix', function () {
+    $id = generate_readable_id('Onboarding Guide');
+    assert_true(str_starts_with($id, 'onboarding-guide-'), 'expected slug prefix, got: ' . $id);
+    // suffix should be 2+ chars
+    $suffix = substr($id, strlen('onboarding-guide-'));
+    assert_true(strlen($suffix) >= 2, 'expected suffix of at least 2 chars, got: ' . $suffix);
+});
+
+test('generate_readable_id truncates to 3 words', function () {
+    $id = generate_readable_id('One Two Three Four Five');
+    $parts = explode('-', $id);
+    // 3 words + suffix = 4 parts
+    assert_true(count($parts) === 4, 'expected 4 parts (3 words + suffix), got: ' . $id);
+    assert_true($parts[0] === 'one', 'first word should be "one", got: ' . $parts[0]);
+    assert_true($parts[2] === 'three', 'third word should be "three", got: ' . $parts[2]);
+});
+
+test('generate_readable_id falls back to "doc" for special char titles', function () {
+    $id = generate_readable_id('!!!');
+    assert_true(str_starts_with($id, 'doc-'), 'expected "doc" fallback, got: ' . $id);
+});
+
+test('generate_readable_id produces unique IDs for same title', function () {
+    $ids = [];
+    for ($i = 0; $i < 5; $i++) {
+        $rid = generate_readable_id('Duplicate Title');
+        $stmt = db()->prepare('INSERT INTO documents (title, body, created_by, readable_id) VALUES (?, ?, 1, ?)');
+        $stmt->execute(['Duplicate Title', 'body', $rid]);
+        assert_true(!in_array($rid, $ids), 'duplicate readable_id generated: ' . $rid);
+        $ids[] = $rid;
+    }
+});
+
+test('readable_id uses only unambiguous characters in suffix', function () {
+    $id = generate_readable_id('Charset Test');
+    $suffix = substr($id, strrpos($id, '-') + 1);
+    $allowed = 'abcdefghjkmnpqrstuvwxyz23456789';
+    for ($i = 0; $i < strlen($suffix); $i++) {
+        assert_true(strpos($allowed, $suffix[$i]) !== false, 'unexpected char in suffix: ' . $suffix[$i]);
+    }
 });
 
 echo "\n{$pass} passed, {$fail} failed.\n";

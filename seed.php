@@ -21,13 +21,16 @@ $pdo->exec("
         ('freddy@folio.example', 'Freddy Folio')
 ");
 
+$welcomeTitle = 'Welcome Packet';
+$readableId = generate_readable_id($welcomeTitle);
 $stmt = $pdo->prepare('
-    INSERT INTO documents (title, body, created_by)
-    VALUES (?, ?, 1)
+    INSERT INTO documents (title, body, created_by, readable_id)
+    VALUES (?, ?, 1, ?)
 ');
 $stmt->execute([
-    'Welcome Packet',
+    $welcomeTitle,
     "Welcome to Folio!\n\nThis is the body of your welcome packet.",
+    $readableId,
 ]);
 $docId = (int) $pdo->lastInsertId();
 
